@@ -1,3 +1,7 @@
 build/
 dist/
 *.idsig
+keystore.properties
+*.jks
+*.keystore
+*.p12

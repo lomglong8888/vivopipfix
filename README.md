@@ -42,6 +42,8 @@ vivo 桌面（`com.bbk.launcher2`）在判断本次上滑手势的目标任务�
 
 从 [Releases](../../releases) 下载 `VivoPipFix.apk`。
 
+从使用旧签名的版本升级到 v1.1.1 时，请先卸载旧版，再安装新版并重新启用 LSPosed 模块、设置「vivo 桌面」作用域。
+
 ## 安装部署
 
 以下命令假设设备已通过 ADB 授权 `su` 与 `lspctl`，且 LSPosed 未处于安全模式（`lspctl status` 中 `Safe mode: no`）。用户 ID 以 0 为例。
@@ -71,13 +73,24 @@ adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME
 
 ## 从源码构建
 
-Windows PowerShell 环境，需要：
+Windows PowerShell 或 Linux 上的 PowerShell 7，需要：
 
-- Android Studio 自带的 JBR（提供 `javac` / `keytool`）
+- Android Studio 自带的 JBR 或 JDK 17 及以上版本
 - Android SDK Platform 37（Android 17，提供 `android.jar`；目录名为 `android-37.0`）
 - Android SDK Build-Tools 36.0.0（`d8` / `aapt2` / `zipalign` / `apksigner`）
 
-在本目录执行：
+在项目根目录创建本地 `keystore.properties`：
+
+```properties
+storeFile=keystore/your-release.jks
+storePassword=密钥库密码
+keyAlias=密钥别名
+keyPassword=密钥密码
+```
+
+`storeFile` 支持绝对路径和相对于项目根目录的路径。每行设置一个字段，值直接填写，无需引号。Git 会忽略本地签名配置和密钥文件。
+
+Windows 上在本目录执行：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
@@ -91,7 +104,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 .\build.ps1 -Platform "android-37.0" -BuildTools "36.0.0"
 ```
 
-覆盖安装已部署的模块时须沿用同一签名，仓库内的 `debug.keystore` 就是为此提供的（口令均为 `android`）。**它只用于让构建可复现，不要用它签发任何正式应用。**
+Linux 上用实际路径替换以下示例：
+
+```bash
+pwsh -NoProfile -File ./build.ps1 -JbrHome /path/to/jdk -Sdk /path/to/android-sdk
+```
 
 ## 项目结构
 
