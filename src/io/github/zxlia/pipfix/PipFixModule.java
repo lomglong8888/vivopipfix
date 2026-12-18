@@ -37,7 +37,6 @@ public class PipFixModule extends XposedModule {
     private static final String APP_CAN_ENTER_PIP = "appCanEnterPip";
     /** 桌面图标点击时判断是否执行「图标展开」开屏动画的方法 */
     private static final String SHORTCUT_ICON = "com.bbk.launcher2.icon.ShortcutIcon";
-    private static final String CAN_FAST_ANIM_METHOD = "Q8";
     private static final int WINDOWING_MODE_PINNED = 2;
 
     private String mProcessName = "";
@@ -98,20 +97,20 @@ public class PipFixModule extends XposedModule {
      * 「图标展开」开屏动画，两套动画就会重叠。这里让桌面放弃自己的开屏动画。
      */
     private void installIconLaunchFix(ClassLoader classLoader)
-            throws ClassNotFoundException, NoSuchMethodException {
+            throws ClassNotFoundException {
         Class<?> shortcutIcon = Class.forName(SHORTCUT_ICON, false, classLoader);
-        Method canFastAnim = findMethod(shortcutIcon, CAN_FAST_ANIM_METHOD, 2);
-        if (canFastAnim == null || canFastAnim.getReturnType() != boolean.class
-                || Modifier.isStatic(canFastAnim.getModifiers())) {
+        Method canFastAnim = findIconFastAnimMethod(shortcutIcon);
+        if (canFastAnim == null) {
             Log.w(TAG, "未找到桌面图标开屏动画判断，保留原行为");
             return;
         }
-        Class<?>[] parameterTypes = canFastAnim.getParameterTypes();
-        if (parameterTypes[0] != boolean.class) {
+        Method getPackageNameMethod;
+        try {
+            getPackageNameMethod = canFastAnim.getParameterTypes()[1].getMethod("getPackageName");
+        } catch (NoSuchMethodException e) {
             Log.w(TAG, "桌面图标开屏动画判断的参数已变化，保留原行为");
             return;
         }
-        Method getPackageNameMethod = parameterTypes[1].getMethod("getPackageName");
         hook(canFastAnim).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept(chain -> {
                     // 同任务场景桌面本来就不做开屏动画，无需处理。
@@ -125,6 +124,33 @@ public class PipFixModule extends XposedModule {
                     return chain.proceed();
                 });
         Log.i(TAG, "桌面图标开屏动画挂钩已加载");
+    }
+
+    /**
+     * 按签名查找桌面图标开屏动画判断：实例方法，返回 boolean，参数为 (boolean, 条目信息)。
+     * 桌面混淆名会随版本变化（如 Q8 / R8），不能依赖固定方法名。
+     */
+    private static Method findIconFastAnimMethod(Class<?> type) {
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Method method : c.getDeclaredMethods()) {
+                if (method.isSynthetic() || Modifier.isStatic(method.getModifiers())
+                        || method.getReturnType() != boolean.class
+                        || method.getParameterCount() != 2) {
+                    continue;
+                }
+                Class<?>[] parameterTypes = method.getParameterTypes();
+                if (parameterTypes[0] != boolean.class) {
+                    continue;
+                }
+                try {
+                    parameterTypes[1].getMethod("getPackageName");
+                    return method;
+                } catch (NoSuchMethodException ignored) {
+                    // 不是条目信息参数，继续查找。
+                }
+            }
+        }
+        return null;
     }
 
     private static String packageNameOf(Object itemInfo, Method getPackageNameMethod) {
